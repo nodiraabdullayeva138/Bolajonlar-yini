@@ -60,7 +60,7 @@ export default function TugOfWarGame() {
   const [rightProblem, setRightProblem] = useState<MathProblem | null>(null);
   const [score, setScore] = useState(0);
   const [gameOver, setGameOver] = useState<null | 'left' | 'right'>(null);
-  const [leftFeedback, setLeftFeedback] = useState<null | 'correct'>(null);
+  const [leftFeedback, setLeftFeedback] = useState<null | 'correct' | 'wrong'>(null);
   const [rightFeedback, setRightFeedback] = useState<null | 'correct' | 'wrong'>(null);
   const [stars, setStars] = useState<{ id: number; x: number; y: number }[]>([]);
 
@@ -70,44 +70,44 @@ export default function TugOfWarGame() {
     setRightProblem(generateProblem());
   }, []);
 
-  const triggerStars = () => {
+  const triggerStars = (side: 'left' | 'right') => {
     const newStars = Array.from({ length: 12 }).map((_, i) => ({
       id: Date.now() + i,
-      x: Math.random() * 40 - 20,
+      x: (side === 'right' ? 1 : -1) * (Math.random() * 40 + 20),
       y: Math.random() * 40 - 20,
     }));
     setStars(newStars);
-    setTimeout(() => setStars([]), 1000);
+    setTimeout(() => setStars([]), 800);
   };
 
-  // Team 1 (Left Side) AI Logic
-  useEffect(() => {
-    if (gameOver) return;
+  const handleLeftAnswer = (choice: number) => {
+    if (gameOver || !leftProblem) return;
 
-    const interval = setInterval(() => {
-      setLeftFeedback('correct');
+    if (choice === leftProblem.answer) {
+      triggerStars('left');
       setPosition(p => {
-        const newPos = p - 10;
+        const newPos = p - 18;
         if (newPos <= -100) setGameOver('left');
         return Math.max(-100, newPos);
       });
+      setLeftFeedback('correct');
+    } else {
+      setPosition(p => Math.min(100, p + 8));
+      setLeftFeedback('wrong');
+    }
 
-      setTimeout(() => {
-        setLeftProblem(generateProblem(Math.floor(score / 4) + 1));
-        setLeftFeedback(null);
-      }, 600);
+    setTimeout(() => {
+      setLeftProblem(generateProblem(Math.floor(score / 4) + 1));
+      setLeftFeedback(null);
+    }, 500);
+  };
 
-    }, 4000 - Math.min(3000, score * 200));
-
-    return () => clearInterval(interval);
-  }, [gameOver, score, leftProblem]);
-
-  const handlePlayerAnswer = (choice: number) => {
+  const handleRightAnswer = (choice: number) => {
     if (gameOver || !rightProblem) return;
 
     if (choice === rightProblem.answer) {
       setScore(s => s + 1);
-      triggerStars();
+      triggerStars('right');
       setPosition(p => {
         const newPos = p + 18;
         if (newPos >= 100) setGameOver('right');
@@ -183,11 +183,14 @@ export default function TugOfWarGame() {
              <div className="w-full h-full opacity-20" style={{ backgroundImage: 'repeating-linear-gradient(45deg, #FFF, #FFF 15px, transparent 15px, transparent 30px)' }} />
           </div>
           
+          {/* Static Center Line (Guide) */}
+          <div className="absolute left-1/2 top-0 bottom-0 w-1 border-l-4 border-dashed border-gray-300/50 -translate-x-1/2 z-0" />
+
           {/* Middle Knot */}
           <motion.div 
-            animate={{ x: `calc(50% + ${position * 4}px)` }}
+            animate={{ x: (position * 4) }}
             transition={{ type: "spring", stiffness: 150, damping: 25 }}
-            className="absolute left-0 top-1/2 -translate-y-1/2 flex flex-col items-center z-30"
+            className="absolute left-1/2 top-1/2 -translate-y-1/2 -translate-x-1/2 flex flex-col items-center z-30"
           >
             <div className="w-3 h-16 bg-[#D81B60] shadow-2xl rounded-full border border-white/20" />
             <motion.div 
@@ -211,16 +214,29 @@ export default function TugOfWarGame() {
 
           {/* Players Visuals */}
           <div className="flex justify-between w-full z-10 h-full items-center">
-            {/* Left Team */}
-            <motion.div animate={{ x: (position * 2.5) }}>
-              <DoppiCharacter color="#6366F1" pulling={!!leftFeedback} side="left" />
+            {/* Left Team (1 person) */}
+            <motion.div animate={{ x: (position * 2.5) }} className="relative flex">
+              <DoppiCharacter color="#6366F1" pulling={leftFeedback === 'correct'} side="left" />
+              
+              {/* Left Side Star Effect */}
+              {leftFeedback === 'correct' && stars.map(star => (
+                <motion.div
+                  key={star.id}
+                  initial={{ opacity: 1, x: 40, y: 40 }}
+                  animate={{ opacity: 0, x: 40 + star.x * 2, y: 40 + star.y * 2, scale: 0 }}
+                  className="absolute z-50 text-indigo-400 pointer-events-none"
+                >
+                  <Star fill="currentColor" size={24} />
+                </motion.div>
+              ))}
             </motion.div>
 
-            {/* Right Team */}
-            <motion.div animate={{ x: (position * 2.5) }} className="relative">
+            {/* Right Team (1 person) */}
+            <motion.div animate={{ x: (position * 2.5) }} className="relative flex">
               <DoppiCharacter color="#FFEB3B" pulling={rightFeedback === 'correct'} side="right" />
-              {/* Star Particle Effect */}
-              {stars.map(star => (
+              
+              {/* Right Side Star Effect */}
+              {rightFeedback === 'correct' && stars.map(star => (
                 <motion.div
                   key={star.id}
                   initial={{ opacity: 1, x: 40, y: 40 }}
@@ -241,28 +257,60 @@ export default function TugOfWarGame() {
           <div className="flex flex-col items-center w-full">
             <div className={`
               w-full p-8 rounded-[4rem] border-8 transition-all relative min-h-[340px] flex flex-col justify-center
-              ${leftFeedback ? 'bg-indigo-500 border-[#141414] translate-y-4 shadow-none' : 'bg-white border-[#141414] shadow-[15px_15px_0px_#141414]'}
+              ${leftFeedback === 'correct' ? 'bg-indigo-500 border-[#141414] translate-y-4 shadow-none' : 
+                leftFeedback === 'wrong' ? 'bg-red-100 border-red-600 shadow-[15px_15px_0px_#EF4444]' :
+                'bg-white border-[#141414] shadow-[15px_15px_0px_#141414]'}
             `}>
-              <div className="text-center space-y-6">
-                <span className={`text-[12px] font-black uppercase tracking-[0.4em] ${leftFeedback ? 'text-white/60' : 'text-indigo-300'}`}>
-                   Raqib Savoli 🤖
-                </span>
-                {leftProblem && (
-                  <h3 className={`text-7xl sm:text-9xl font-black ${leftFeedback ? 'text-white' : 'text-[#141414]'} tracking-tighter`}>
-                    {leftProblem.question}
-                  </h3>
-                )}
-                {leftFeedback && (
-                  <motion.div 
-                    initial={{ opacity: 0, scale: 0.5 }} 
-                    animate={{ opacity: 1, scale: 1 }}
-                    className="text-white font-black text-xl italic"
-                  >
-                    TORTILDI!
-                  </motion.div>
-                )}
-              </div>
+              {!gameOver ? (
+                leftProblem && (
+                  <div className="text-center space-y-10">
+                    <span className={`text-[12px] font-black uppercase tracking-[0.4em] ${leftFeedback === 'correct' ? 'text-white' : 'text-indigo-400'}`}>
+                       1-JAMOA SAVOLI 🔵
+                    </span>
+                    <motion.h3 
+                      key={leftProblem.question}
+                      initial={{ scale: 0.8 }} animate={{ scale: 1 }}
+                      className={`text-7xl sm:text-9xl font-black ${leftFeedback === 'correct' ? 'text-white' : 'text-[#141414]'} tracking-tighter transition-all font-display`}
+                    >
+                      {leftProblem.question}
+                    </motion.h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+                      {leftProblem.options.map((opt) => (
+                        <button
+                          key={opt}
+                          onClick={() => handleLeftAnswer(opt)}
+                          disabled={!!leftFeedback}
+                          className={`
+                            h-24 flex items-center justify-center text-5xl font-black rounded-[2.5rem] border-4 transition-all
+                            ${leftFeedback === 'correct' && opt === leftProblem.answer ? 'bg-white text-indigo-600 border-indigo-600 animate-bounce' :
+                              leftFeedback === 'wrong' ? 'opacity-20 grayscale border-gray-400' :
+                              'bg-indigo-50 border-[#141414] hover:bg-indigo-500 hover:text-white shadow-[6px_6px_0px_#141414] hover:shadow-none active:scale-90'}
+                          `}
+                        >
+                          {opt}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )
+              ) : (
+                <div className="flex flex-col items-center justify-center py-6 text-center">
+                   <div className="text-9xl mb-6"> {gameOver === 'left' ? "🥇" : "😢"} </div>
+                   <h4 className="text-6xl font-black uppercase tracking-tighter text-[#141414]">
+                     {gameOver === 'left' ? "G'ALABA!" : "URINIB KO'R!"}
+                   </h4>
+                </div>
+              )}
             </div>
+            {!gameOver && (
+              <motion.p 
+                animate={{ scale: [1, 1.05, 1] }} 
+                transition={{ repeat: Infinity, duration: 2.2 }}
+                className="mt-6 text-sm font-black text-indigo-500 uppercase tracking-[0.2em] bg-white px-6 py-3 rounded-full shadow-md border-2 border-[#141414]"
+              >
+                1-Jamoa, javobni toping! 🧁
+              </motion.p>
+            )}
           </div>
 
           {/* Right Problem Box */}
@@ -278,7 +326,7 @@ export default function TugOfWarGame() {
                 rightProblem && (
                   <div className="text-center space-y-10">
                     <span className={`text-[12px] font-black uppercase tracking-[0.4em] ${rightFeedback === 'correct' ? 'text-[#141414]' : 'text-orange-300'}`}>
-                       Sizning Savolingiz ✨
+                       2-JAMOA SAVOLI ✨
                     </span>
                     <motion.h3 
                       key={rightProblem.question}
@@ -291,7 +339,7 @@ export default function TugOfWarGame() {
                       {rightProblem.options.map((opt) => (
                         <button
                           key={opt}
-                          onClick={() => handlePlayerAnswer(opt)}
+                          onClick={() => handleRightAnswer(opt)}
                           disabled={!!rightFeedback}
                           className={`
                             h-24 flex items-center justify-center text-5xl font-black rounded-[2.5rem] border-4 transition-all
@@ -328,9 +376,9 @@ export default function TugOfWarGame() {
               <motion.p 
                 animate={{ scale: [1, 1.05, 1] }} 
                 transition={{ repeat: Infinity, duration: 2 }}
-                className="mt-6 text-sm font-black text-[#141414] uppercase tracking-[0.2em] bg-white px-6 py-3 rounded-full shadow-md border-2 border-[#141414]"
+                className="mt-6 text-sm font-black text-orange-500 uppercase tracking-[0.2em] bg-white px-6 py-3 rounded-full shadow-md border-2 border-[#141414]"
               >
-                To'g'ri sonni toping! 🍭
+                2-Jamoa, javobni toping! 🍭
               </motion.p>
             )}
           </div>
